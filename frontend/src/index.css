@@ -1,0 +1,131 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  font-family: 'Inter', sans-serif;
+  color: #172033;
+  background: #f5f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-weight: 400;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f5f7fb;
+}
+
+button, input, select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-layout {
+  min-height: 100vh;
+}
+
+.main-layout {
+  margin-left: 250px;
+  min-height: 100vh;
+  transition: margin 0.3s ease;
+}
+
+.page-content {
+  padding: 28px;
+}
+
+.page-heading {
+  margin-bottom: 25px;
+}
+
+.page-heading h1 {
+  font-size: 25px;
+  font-weight: 750;
+  color: #172033;
+}
+
+.page-heading p {
+  color: #788397;
+  font-size: 13px;
+  margin-top: 7px;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #e9edf4;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(20, 35, 60, 0.025);
+}
+
+.panel-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 18px;
+}
+
+.loading-state,
+.error-state,
+.empty-state {
+  padding: 35px 15px;
+  text-align: center;
+  color: #788397;
+  font-size: 14px;
+}
+
+.error-state {
+  color: #dc3545;
+}
+
+.primary-button {
+  border: 0;
+  border-radius: 7px;
+  background: #315cf5;
+  color: white;
+  padding: 10px 15px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.primary-button:hover {
+  background: #2449d7;
+}
+
+@media (max-width: 900px) {
+  .main-layout {
+    margin-left: 0;
+  }
+
+  .page-content {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .page-content {
+    padding: 14px;
+  }
+
+  .page-heading h1 {
+    font-size: 21px;
+  }
+
+  .panel {
+    padding: 15px;
+  }
+}

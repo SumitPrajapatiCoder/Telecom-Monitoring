@@ -1,0 +1,120 @@
+
+.heatmap-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+}
+
+.heatmap-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.heatmap-summary div {
+  padding: 17px;
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #e9edf4;
+}
+
+.heatmap-summary strong {
+  display: block;
+  font-size: 22px;
+  color: #26334b;
+  margin-bottom: 6px;
+}
+
+.heatmap-summary span {
+  font-size: 11px;
+  color: #8994a7;
+}
+
+.heatmap-panel {
+  min-width: 0;
+}
+
+.heatmap-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.heatmap-panel-heading p {
+  font-size: 11px;
+  color: #8994a7;
+  margin-top: -10px;
+}
+
+.heatmap-period {
+  font-size: 10px;
+  color: #315cf5;
+  background: #eaf0ff;
+  border-radius: 5px;
+  padding: 6px 9px;
+  white-space: nowrap;
+}
+
+.heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 15px 0;
+  border-top: 1px solid #edf0f5;
+  border-bottom: 1px solid #edf0f5;
+  margin-bottom: 18px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: #68758b;
+}
+
+.legend-item span {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.heatmap-time-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  color: #8994a7;
+  font-size: 10px;
+}
+
+@media (max-width: 600px) {
+  .heatmap-summary {
+    gap: 8px;
+  }
+
+  .heatmap-summary div {
+    padding: 12px;
+  }
+
+  .heatmap-summary strong {
+    font-size: 17px;
+  }
+
+  .heatmap-panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .heatmap-time-axis {
+    font-size: 8px;
+  }
+
+  .heatmap-legend {
+    gap: 10px;
+  }
+}

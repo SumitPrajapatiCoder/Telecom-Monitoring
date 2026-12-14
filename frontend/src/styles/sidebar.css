@@ -1,0 +1,144 @@
+
+.sidebar {
+  width: 250px;
+  height: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  background: #111c35;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  padding: 23px 15px;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 8px 30px;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  background: #315cf5;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+}
+
+.sidebar-brand h2 {
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.sidebar-brand h2 span {
+  color: #77a1ff;
+}
+
+.sidebar-brand p {
+  font-size: 9px;
+  color: #94a2bb;
+  letter-spacing: 1.2px;
+  margin-top: 4px;
+}
+
+.sidebar-close {
+  display: none;
+  margin-left: auto;
+  border: 0;
+  color: white;
+  background: transparent;
+}
+
+.sidebar-section-label {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: #71809d;
+  padding: 10px 12px;
+  font-weight: 700;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 12px;
+  border-radius: 8px;
+  color: #aab6cb;
+  font-size: 13px;
+  font-weight: 500;
+  transition: 0.2s;
+}
+
+.sidebar-link:hover {
+  background: #202e4c;
+  color: white;
+}
+
+.sidebar-link.active {
+  color: white;
+  background: #315cf5;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 15px 10px;
+  border-top: 1px solid #293650;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.connection-dot {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: #22c983;
+  box-shadow: 0 0 8px #22c983;
+}
+
+.sidebar-footer strong {
+  font-size: 11px;
+}
+
+.sidebar-footer p {
+  font-size: 10px;
+  color: #8492aa;
+  margin-top: 4px;
+}
+
+.sidebar-overlay {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+
+  .sidebar.sidebar-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-close {
+    display: block;
+  }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(0, 0, 0, 0.45);
+  }
+}

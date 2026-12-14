@@ -1,0 +1,10 @@
+{
+  "handover_ref": "NOC-5194",
+  "total_cells": 480,
+  "clean_readings": 273208,
+  "total_traffic_gb": 70542.42,
+  "total_incidents": 25,
+  "unplanned_incidents": 19,
+  "average_prb": 42.13,
+  "sleeping_cells_count": 4
+}

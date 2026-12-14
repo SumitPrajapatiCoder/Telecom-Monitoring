@@ -1,0 +1,49 @@
+
+.heatmap-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.heatmap-axis-label {
+  display: flex;
+  justify-content: space-between;
+  color: #8994a7;
+  font-size: 11px;
+  margin-bottom: 10px;
+}
+
+.heatmap-canvas-container {
+  width: 100%;
+  max-height: 600px;
+  overflow: auto;
+  border: 1px solid #edf0f5;
+  border-radius: 6px;
+  background: white;
+}
+
+.heatmap-canvas {
+  display: block;
+  width: 100%;
+  min-width: 600px;
+  cursor: crosshair;
+}
+
+.heatmap-tooltip {
+  position: fixed;
+  z-index: 150;
+  pointer-events: none;
+  background: #172033;
+  color: white;
+  border-radius: 7px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.heatmap-tooltip strong {
+  font-size: 12px;
+  margin-bottom: 3px;
+}

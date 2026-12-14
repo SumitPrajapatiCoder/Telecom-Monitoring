@@ -13,6 +13,13 @@ FEED_START = datetime(
 TOTAL_INTERVALS = 576
 INTERVAL_SECONDS = 300
 
+# Updated change request:
+# An incident requires at least 3 consecutive down intervals.
+MIN_INCIDENT_INTERVALS = 3
+
+# Sleeping-cell detection threshold.
+MIN_SLEEPING_INTERVALS = 6
+
 
 def parse_time(value):
 
@@ -43,7 +50,10 @@ def parse_optional_float(value):
     if value.lower() in ("", "null", "none", "nan"):
         return None
 
-    return float(value)
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return None
 
 
 def get_deduplicated_cell_rows(rows):
@@ -91,7 +101,7 @@ def process_cell(cell_id, entries, metadata):
 
     decommissioned_at = metadata["decommissioned_at"]
 
-    # Initialize the complete 48-hour timeline.
+    # Complete 48-hour timeline.
     interval_status = ["missing"] * TOTAL_INTERVALS
 
     # Mark intervals after decommissioning.
@@ -107,14 +117,18 @@ def process_cell(cell_id, entries, metadata):
             )
 
             if interval_start >= decommissioned_at:
-
                 interval_status[interval] = "decommissioned"
+
+    # -------------------------------------------------
+    # INCIDENT CLOSING FUNCTION
+    # -------------------------------------------------
 
     def close_incident():
 
         nonlocal down_start, down_end, down_count
 
-        if down_count >= 2:
+        # Updated rule: minimum 3 consecutive down intervals.
+        if down_count >= MIN_INCIDENT_INTERVALS:
 
             incidents.append({
 
@@ -125,7 +139,8 @@ def process_cell(cell_id, entries, metadata):
                 "start": down_start.isoformat(),
 
                 "end": (
-                    down_end + timedelta(seconds=INTERVAL_SECONDS)
+                    down_end
+                    + timedelta(seconds=INTERVAL_SECONDS)
                 ).isoformat(),
 
                 "intervals": down_count
@@ -137,11 +152,12 @@ def process_cell(cell_id, entries, metadata):
         down_count = 0
 
     # -------------------------------------------------
-    # STEP 1: Calculate average PRB.
+    # STEP 1: CALCULATE AVERAGE PRB
     # -------------------------------------------------
 
-    # Include all clean readings, including readings
-    # after decommissioning, as required by KPI rules.
+    # PRB is calculated over all clean readings.
+    # CHARLIE stores PRB as a ratio.
+    # ALPHA and BRAVO store PRB as a percentage.
 
     for ts, row in entries:
 
@@ -152,18 +168,19 @@ def process_cell(cell_id, entries, metadata):
         if value is None:
             continue
 
-        # Actual dataset encoding:
-        # ALPHA / BRAVO = percentage (0-100)
-        # CHARLIE = ratio (0-1)
-
         if metadata["vendor"].upper() == "CHARLIE":
             value *= 100
+
+        # PRB percentage must be between 0 and 100.
+        # Invalid normalized values are excluded.
+        if not 0 <= value <= 100:
+            continue
 
         prb_sum += value
         prb_count += 1
 
     # -------------------------------------------------
-    # STEP 2: Calculate traffic and availability.
+    # STEP 2: CALCULATE TRAFFIC AND AVAILABILITY
     # -------------------------------------------------
 
     for ts, row in entries:
@@ -215,20 +232,21 @@ def process_cell(cell_id, entries, metadata):
 
         })
 
-        interval_status[interval] = (
-            "down" if available == 0 else "healthy"
-        )
-
         is_down = available == 0
 
-        # Missing intervals break a consecutive down streak.
+        interval_status[interval] = (
+            "down" if is_down else "healthy"
+        )
+
+        # Consecutive means exactly 5 minutes apart.
+        # Missing intervals break a down streak.
         consecutive = (
             previous_ts is not None
             and (ts - previous_ts).total_seconds()
             == INTERVAL_SECONDS
         )
 
-        if not consecutive and down_count:
+        if not consecutive and down_count > 0:
             close_incident()
 
         if is_down:
@@ -239,21 +257,21 @@ def process_cell(cell_id, entries, metadata):
             down_end = ts
             down_count += 1
 
-        elif down_count:
+        elif down_count > 0:
 
             close_incident()
 
         previous_ts = ts
 
-    # Close the last incident if necessary.
-    if down_count:
+    # Close any final down streak.
+    if down_count > 0:
         close_incident()
 
     # -------------------------------------------------
-    # STEP 3: Sleeping-cell detection.
+    # STEP 3: SLEEPING-CELL DETECTION
     # -------------------------------------------------
 
-    # Compare Day 2 traffic against the same Day 1 slot.
+    # Compare Day 2 traffic with the same Day 1 interval.
 
     lookup = {
         item["interval"]: item
@@ -307,7 +325,9 @@ def process_cell(cell_id, entries, metadata):
 
         previous = interval
 
-    sleeping_suspect = longest >= 6
+    sleeping_suspect = (
+        longest >= MIN_SLEEPING_INTERVALS
+    )
 
     sleeping_cells = []
 
@@ -326,7 +346,7 @@ def process_cell(cell_id, entries, metadata):
         })
 
     # -------------------------------------------------
-    # STEP 4: Calculate cell-level metrics.
+    # STEP 4: CELL-LEVEL METRICS
     # -------------------------------------------------
 
     average_prb = (
@@ -341,7 +361,7 @@ def process_cell(cell_id, entries, metadata):
     )
 
     # -------------------------------------------------
-    # STEP 5: Determine overall network status.
+    # STEP 5: OVERALL NETWORK STATUS
     # -------------------------------------------------
 
     feed_end = (
@@ -376,7 +396,7 @@ def process_cell(cell_id, entries, metadata):
         overall_status = "healthy"
 
     # -------------------------------------------------
-    # STEP 6: Generate cell status document.
+    # STEP 6: CELL STATUS DOCUMENT
     # -------------------------------------------------
 
     cell_status = {
@@ -463,7 +483,7 @@ def process_partition(args):
 
         reader = csv.DictReader(file)
 
-        # Rows are already sorted by cell_id and timestamp.
+        # Partitions are sorted by cell_id and timestamp.
         for cell_id, rows in groupby(
             reader,
             key=lambda row: row["cell_id"].strip()

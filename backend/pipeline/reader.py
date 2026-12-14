@@ -386,3 +386,67 @@ def create_partitions(csv_path, temp_dir, workers=4):
         )
 
     return partition_paths, total_rows
+
+
+def merge_sorted_csv_files(base_path, late_path, output_path):
+    """
+    Merge two already-sorted CSV files into one sorted CSV file.
+    Reads one row at a time instead of loading either file into memory.
+    """
+
+    output_path = Path(output_path)
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    with (
+        open(base_path, "r", newline="", encoding="utf-8-sig") as base_file,
+        open(late_path, "r", newline="", encoding="utf-8-sig") as late_file,
+        open(output_path, "w", newline="", encoding="utf-8") as output_file
+    ):
+
+        base_reader = csv.DictReader(base_file)
+        late_reader = csv.DictReader(late_file)
+
+        fieldnames = base_reader.fieldnames
+
+        if not fieldnames:
+            raise ValueError("Base partition has no CSV header.")
+
+        if late_reader.fieldnames != fieldnames:
+            raise ValueError(
+                "Base and late CSV partition headers do not match."
+            )
+
+        writer = csv.DictWriter(
+            output_file,
+            fieldnames=fieldnames
+        )
+
+        writer.writeheader()
+
+        base_row = read_chunk_row(base_reader)
+        late_row = read_chunk_row(late_reader)
+
+        while base_row is not None and late_row is not None:
+
+            if sort_key(base_row) <= sort_key(late_row):
+
+                writer.writerow(base_row)
+                base_row = read_chunk_row(base_reader)
+
+            else:
+
+                writer.writerow(late_row)
+                late_row = read_chunk_row(late_reader)
+
+        while base_row is not None:
+
+            writer.writerow(base_row)
+            base_row = read_chunk_row(base_reader)
+
+        while late_row is not None:
+
+            writer.writerow(late_row)
+            late_row = read_chunk_row(late_reader)

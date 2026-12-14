@@ -3,13 +3,17 @@ import csv
 import json
 import os
 import shutil
+import argparse
 
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from concurrent.futures import ProcessPoolExecutor
 
-from pipeline.reader import create_partitions
 from pipeline.workers import process_partition
+from pipeline.reader import (
+    create_partitions,
+    merge_sorted_csv_files
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -19,16 +23,27 @@ TEMP_DIR = BASE_DIR / "temp_partitions"
 OUTPUT_DIR = BASE_DIR / "processed"
 
 KPI_FILE = DATA_DIR / "kpi_5min.csv"
+LATE_FILE = DATA_DIR / "kpi_late.csv"
+
 CELLS_FILE = DATA_DIR / "cells.csv"
 MAINTENANCE_FILE = DATA_DIR / "maintenance.csv"
 
+# Persistent cache for the original feed.
+CACHE_DIR = OUTPUT_DIR / "partition_cache"
+
 HANDOVER_REF = "NOC-5194"
 
-FEED_START = datetime(2026, 12, 7, tzinfo=timezone.utc)
+FEED_START = datetime(
+    2026, 12, 7,
+    tzinfo=timezone.utc
+)
+
 TOTAL_INTERVALS = 576
 INTERVAL_SECONDS = 300
 
-IST = timezone(timedelta(hours=5, minutes=30))
+IST = timezone(
+    timedelta(hours=5, minutes=30)
+)
 
 
 def parse_utc(value):
@@ -44,6 +59,7 @@ def parse_utc(value):
         return value.astimezone(timezone.utc)
 
     if isinstance(value, (int, float)):
+
         return datetime.fromtimestamp(
             value,
             tz=timezone.utc
@@ -77,14 +93,21 @@ def load_cells():
             cell_id = row["cell_id"].strip()
 
             cells[cell_id] = {
+
                 "site_id": row["site_id"].strip(),
+
                 "cluster": row["cluster"].strip(),
+
                 "vendor": row["vendor"].strip(),
+
                 "band_mhz": int(row["band_mhz"]),
+
                 "status": row["status"].strip(),
+
                 "decommissioned_at": parse_utc(
                     row.get("decommissioned_at")
                 )
+
             }
 
     return cells
@@ -120,9 +143,13 @@ def load_maintenance():
                 end = end.replace(tzinfo=IST)
 
             maintenance.append({
+
                 "site_id": row["site_id"].strip(),
+
                 "start": start.astimezone(timezone.utc),
+
                 "end": end.astimezone(timezone.utc)
+
             })
 
     return maintenance
@@ -138,10 +165,15 @@ def merge_site_incidents(incidents):
             item["site_id"],
             []
         ).append({
+
             "start": parse_utc(item["start"]),
+
             "end": parse_utc(item["end"]),
+
             "cell_ids": {item["cell_id"]},
+
             "intervals": item["intervals"]
+
         })
 
     merged = []
@@ -157,6 +189,7 @@ def merge_site_incidents(incidents):
         for item in records:
 
             if current is None:
+
                 current = item.copy()
                 continue
 
@@ -180,8 +213,11 @@ def merge_site_incidents(incidents):
             else:
 
                 merged.append({
+
                     "site_id": site_id,
+
                     **current
+
                 })
 
                 current = item.copy()
@@ -189,8 +225,11 @@ def merge_site_incidents(incidents):
         if current is not None:
 
             merged.append({
+
                 "site_id": site_id,
+
                 **current
+
             })
 
     return merged
@@ -274,7 +313,8 @@ def write_json(filename, data):
     )
 
     print(
-        f"Generated {filename}: {output_path.stat().st_size} bytes"
+        f"Generated {filename}: "
+        f"{output_path.stat().st_size} bytes"
     )
 
 
@@ -290,42 +330,166 @@ def build_missing_cell_status(cell_id, metadata):
 
             interval_start = (
                 FEED_START
-                + timedelta(seconds=INTERVAL_SECONDS * interval)
+                + timedelta(
+                    seconds=INTERVAL_SECONDS * interval
+                )
             )
 
             if interval_start >= decommissioned_at:
                 interval_status[interval] = "decommissioned"
 
     return {
+
         "cell_id": cell_id,
+
         "site_id": metadata["site_id"],
+
         "cluster": metadata["cluster"],
+
         "vendor": metadata["vendor"],
+
         "band_mhz": metadata["band_mhz"],
+
         "metadata_status": metadata["status"],
+
         "decommissioned_at": (
             decommissioned_at.isoformat()
             if decommissioned_at else None
         ),
+
         "traffic_gb": 0,
+
         "average_prb": None,
+
         "prb_readings": 0,
+
         "down_intervals": 0,
+
         "incident_count": 0,
+
         "sleeping_suspect": False,
+
         "network_status": (
             "decommissioned"
             if decommissioned_at else "insufficient_data"
         ),
+
         "interval_status": interval_status
+
     }
 
 
-def run_pipeline(workers=4):
+def get_base_partitions(workers):
 
-    print(f"\nRunning pipeline with {workers} workers...")
+    base_cache_dir = CACHE_DIR / f"base_{workers}"
+
+    expected_partitions = [
+        base_cache_dir / f"partition_{i}_sorted.csv"
+        for i in range(workers)
+    ]
+
+    cache_exists = all(
+        path.exists()
+        for path in expected_partitions
+    )
+
+    if cache_exists:
+
+        print("Reusing original feed cache.")
+
+        return expected_partitions
+
+    print("Building original feed cache...")
+
+    base_cache_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    partitions, total_rows = create_partitions(
+        KPI_FILE,
+        base_cache_dir,
+        workers
+    )
+
+    print("Original rows cached:", total_rows)
+
+    return partitions
+
+
+def get_processing_partitions(workers, include_late):
+
+    base_partitions = get_base_partitions(workers)
+
+    if not include_late:
+
+        return base_partitions
+
+    if not LATE_FILE.exists():
+
+        raise FileNotFoundError(
+            f"Late KPI file not found: {LATE_FILE}"
+        )
+
+    print("Processing late-arriving KPI rows...")
+
+    late_temp_dir = TEMP_DIR / "late"
+
+    late_partitions, late_rows = create_partitions(
+        LATE_FILE,
+        late_temp_dir,
+        workers
+    )
+
+    print("Late rows partitioned:", late_rows)
+
+    merged_dir = TEMP_DIR / "merged"
+
+    if merged_dir.exists():
+        shutil.rmtree(merged_dir)
+
+    merged_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    merged_partitions = []
+
+    for index in range(workers):
+
+        merged_path = (
+            merged_dir
+            / f"partition_{index}_merged.csv"
+        )
+
+        merge_sorted_csv_files(
+            base_partitions[index],
+            late_partitions[index],
+            merged_path
+        )
+
+        merged_partitions.append(merged_path)
+
+    print("Original and late partitions merged.")
+
+    return merged_partitions
+
+
+def run_pipeline(workers=4, include_late=False):
+
+    if workers < 1:
+        raise ValueError("Workers must be at least 1.")
+
+    print(
+        f"\nRunning pipeline with {workers} workers..."
+    )
 
     OUTPUT_DIR.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    CACHE_DIR.mkdir(
         parents=True,
         exist_ok=True
     )
@@ -337,16 +501,14 @@ def run_pipeline(workers=4):
     print("Cells loaded:", len(cells))
     print("Maintenance windows:", len(maintenance))
 
-    # Step 2: Partition and externally sort the KPI CSV.
-    partition_paths, total_rows = create_partitions(
-        KPI_FILE,
-        TEMP_DIR,
-        workers
+    # Step 2: Get sorted original partitions.
+    # Optionally merge the late-arriving records.
+    partition_paths = get_processing_partitions(
+        workers,
+        include_late
     )
 
-    print("CSV rows partitioned:", total_rows)
-
-    # Step 3: Process partitions using multiple workers.
+    # Step 3: Process partitions in parallel.
     arguments = [
         (str(path), cells)
         for path in partition_paths
@@ -398,14 +560,13 @@ def run_pipeline(workers=4):
         for cell in item["sleeping_cells"]
     ]
 
-    # Step 5: Aggregate cell-level timeline status.
     all_cells_status = [
         cell
         for item in results
         for cell in item["cells_status"]
     ]
 
-    # Include metadata cells that had no KPI readings.
+    # Step 5: Add metadata cells with no KPI readings.
     processed_cell_ids = {
         cell["cell_id"]
         for cell in all_cells_status
@@ -426,9 +587,12 @@ def run_pipeline(workers=4):
         key=lambda cell: cell["cell_id"]
     )
 
-    print("Cell status records:", len(all_cells_status))
+    print(
+        "Cell status records:",
+        len(all_cells_status)
+    )
 
-    # Step 6: Merge overlapping incidents at the same site.
+    # Step 6: Merge overlapping site incidents.
     site_incidents = merge_site_incidents(
         all_incidents
     )
@@ -484,7 +648,7 @@ def run_pipeline(workers=4):
 
     }
 
-    # Step 8: Write processed JSON files.
+    # Step 8: Generate JSON outputs.
     write_json(
         "summary.json",
         summary
@@ -530,21 +694,43 @@ def run_pipeline(workers=4):
     print("\nPipeline completed successfully!")
 
     print("\nSummary:")
-    print(json.dumps(summary, indent=2))
+    print(
+        json.dumps(
+            summary,
+            indent=2
+        )
+    )
 
     return summary
 
 
 if __name__ == "__main__":
 
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=4
+    )
+
+    parser.add_argument(
+        "--include-late",
+        action="store_true"
+    )
+
+    args = parser.parse_args()
+
     try:
 
-        run_pipeline(workers=1)
-
-        run_pipeline(workers=4)
+        run_pipeline(
+            workers=args.workers,
+            include_late=args.include_late
+        )
 
     finally:
 
+        # Remove temporary files, but preserve persistent cache.
         shutil.rmtree(
             TEMP_DIR,
             ignore_errors=True
